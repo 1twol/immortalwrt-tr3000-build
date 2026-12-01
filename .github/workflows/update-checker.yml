@@ -12,6 +12,9 @@
 
 name: Update Checker
 
+permissions:
+  contents: write
+
 env:
   # 可在仓库 Settings → Variables 覆盖，未设置时使用下面的默认值
   REPO_URL: ${{ vars.SOURCE_REPO || 'https://github.com/chasey-dev/immortalwrt-mt798x-rebase' }}
