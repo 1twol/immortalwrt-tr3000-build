@@ -37,6 +37,35 @@ Actions 中按版本选择工作流：
 
 精简版移除已停用的 aria2、FRP、Lucky、Bandix、Samba、Homebox，以及当前未使用的 USB 存储、蜂窝模块、WireGuard、PPPoE、IPsec、多余主题和诊断性装饰工具。以后需要恢复 USB、4G 或 VPN 支持时，应重新编译对应内核模块，不能直接在线安装。
 
+### 缺失 kmod
+
+25.12 的 `kmod-*` 必须与固件用同一份源码提交、同一份 `.config` 和同一套工具链构建。只在菜单里看到相同的内核版本号并不够，kernel ABI、vermagic 或依赖哈希不同都会导致无法安装或加载。
+
+在 Actions 的 `Build 25.12` 里填写：
+
+- `commit`：使用固件对应的源码提交；本次 2026-12-05 精简固件为 `458d2f7e9295ee3709dc4f0d5ca5fabbd4cc1863`
+- `config`：`config/25.12-256m-slim.config`
+- `extras`：`true`
+- `extra_kmods`：空格分隔的包名，例如 `kmod-usb-storage kmod-usb-storage-extras`
+
+第三方 kmod 需要先把源码放进 `package/`，或加入 `extras/clones.txt`，确保它在 menuconfig 中存在，再把最终包名填入 `extra_kmods`。
+
+工作流会把额外 kmod 写进同一份 `.config`，执行 `make defconfig` 校验，再完整构建。由于新增 kmod 可能打开新的内核选项，最稳妥的做法是把这次生成的固件一起刷入，不能把它当成任意旧固件的补丁包。Release 和 Artifacts 中会包含：
+
+- `source-commit.txt`：这次实际使用的源码提交
+- `build-info.txt`：源码、配置和额外 kmod 清单
+- `kmods.tar.gz`：与本次固件同源构建的全部 `kmod-*` 包及 `SHA256SUMS`
+
+如果构建前后的内核配置没有变化，可以在同一构建对应的 25.12 设备上安装；更换源码提交或内核配置后必须重新构建并刷入：
+
+```sh
+mkdir -p /tmp/kmods
+tar -xzf kmods.tar.gz -C /tmp/kmods
+apk add --allow-untrusted /tmp/kmods/kmod-*.apk
+```
+
+24.10 使用 `.ipk`，安装命令为 `opkg install /tmp/kmods/kmod-*.ipk`。不要从官方 snapshot、其他编译机或仅版本号相同的固件里混装 kmod。
+
 ## 配置与第三方包
 
 - `config/25.12-256m.config`、`config/256m.config`：对应版本的软件包选择

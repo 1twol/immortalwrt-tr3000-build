@@ -27,6 +27,10 @@ on:
         required: false
         type: boolean
         default: true
+      extra_kmods:
+        required: false
+        type: string
+        default: ''
       ssh:
         required: false
         type: boolean
@@ -47,6 +51,7 @@ env:
   REPO_BRANCH: ${{ inputs.branch }}
   REPO_COMMIT: ${{ inputs.commit }}
   ENABLE_EXTRAS: ${{ inputs.extras }}
+  EXTRA_KMODS: ${{ inputs.extra_kmods }}
   CCACHE_DIR: /workdir/.ccache
   CCACHE_MAXSIZE: 2G
   FEEDS_CONF: feeds.conf.default
@@ -230,7 +235,25 @@ jobs:
           echo "Device label: $DEVICE_INPUT"
 
           cp -f "$CONFIG" .config
+          if [ -n "$EXTRA_KMODS" ]; then
+            for pkg in $EXTRA_KMODS; do
+              case "$pkg" in
+                kmod-*) ;;
+                *) echo "::error::extra_kmods 只接受 kmod-* 包名: $pkg"; exit 1 ;;
+              esac
+              sed -i "/^CONFIG_PACKAGE_${pkg}=/d; /^# CONFIG_PACKAGE_${pkg} is not set$/d" .config
+              echo "CONFIG_PACKAGE_${pkg}=y" >> .config
+            done
+          fi
           make defconfig
+          if [ -n "$EXTRA_KMODS" ]; then
+            for pkg in $EXTRA_KMODS; do
+              grep -qx "CONFIG_PACKAGE_${pkg}=y" .config || {
+                echo "::error::kmod 不可用或依赖不满足: $pkg"
+                exit 1
+              }
+            done
+          fi
           make download -j$(nproc)
 
           if ! make -j$(nproc); then
@@ -240,6 +263,26 @@ jobs:
 
           echo "📥 Collecting artifacts"
           find bin/targets/ -name "*sysupgrade.bin" -exec cp {} "$GITHUB_WORKSPACE/firmware_collection/" \;
+          SOURCE_COMMIT=$(git rev-parse HEAD)
+          echo "$SOURCE_COMMIT" > "$GITHUB_WORKSPACE/firmware_collection/source-commit.txt"
+          cat > "$GITHUB_WORKSPACE/firmware_collection/build-info.txt" <<INFO
+          source_repo=$REPO_URL
+          source_branch=$REPO_BRANCH
+          source_commit=$SOURCE_COMMIT
+          config=$CONFIG_FILE
+          extras=$ENABLE_EXTRAS
+          extra_kmods=$EXTRA_KMODS
+          INFO
+
+          KMOD_DIR="$GITHUB_WORKSPACE/firmware_collection/kmods"
+          mkdir -p "$KMOD_DIR"
+          find bin -type f \( -name 'kmod-*.apk' -o -name 'kmod-*.ipk' \) -exec cp -f {} "$KMOD_DIR/" \;
+          if find "$KMOD_DIR" -type f | grep -q .; then
+            (cd "$KMOD_DIR" && sha256sum * > SHA256SUMS)
+            tar -czf "$GITHUB_WORKSPACE/firmware_collection/kmods.tar.gz" -C "$KMOD_DIR" .
+          fi
+          rm -rf "$KMOD_DIR"
+
           ls -lh "$GITHUB_WORKSPACE/firmware_collection/"
           (cd "$GITHUB_WORKSPACE/firmware_collection" && sha256sum * > sha256sums.txt)
           echo "status=success" >> $GITHUB_OUTPUT
@@ -265,8 +308,10 @@ jobs:
           **🏷️ Release:** $RELEASE_TAG
           **🌿 Source:** $REPO_URL
           **🌿 Branch:** $REPO_BRANCH
+          **🔖 Source Commit:** $(cat "$GITHUB_WORKSPACE/firmware_collection/source-commit.txt")
           **📱 Device:** ${DEVICE_INPUT}
           **⚙️ Config:** ${CONFIG_FILE}
+          **🧩 Extra kmods:** ${EXTRA_KMODS:-none}
           **📅 Build Date:** $(date +"%Y-%m-%d %H:%M:%S")
           **🔨 Compiler:** GCC with ccache
 

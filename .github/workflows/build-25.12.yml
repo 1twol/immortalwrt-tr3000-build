@@ -37,6 +37,11 @@ on:
         required: false
         type: boolean
         default: true
+      extra_kmods:
+        description: '额外 kmod（空格分隔，例如 kmod-usb-storage kmod-usb-storage-extras）'
+        required: false
+        type: string
+        default: ''
       ssh:
         description: '是否开启 SSH 进入 menuconfig 并回推配置'
         required: false
@@ -64,6 +69,7 @@ jobs:
       device: ${{ inputs.device }}
       commit: ${{ inputs.commit }}
       extras: ${{ inputs.extras }}
+      extra_kmods: ${{ inputs.extra_kmods }}
       ssh: ${{ inputs.ssh }}
       release: ${{ inputs.release }}
       prerelease: ${{ inputs.prerelease }}
