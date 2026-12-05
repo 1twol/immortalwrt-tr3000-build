@@ -31,6 +31,12 @@ Actions 中按版本选择工作流：
 
 25.12 刷完后安装软件用 `apk add`，24.10 用 `opkg install`。自编固件的 `kmod-*` 不要从在线源安装，内核版本不匹配会失败。
 
+### 精简配置
+
+`config/25.12-256m-slim.config` 按当前 TR3000 的实际用途维护，保留 MentoHUST、ZeroTier、UU 加速器、PushBot、TaskPlan、ttyd、UPnP、QoS、硬件加速、Wi-Fi 调度和流量统计。
+
+精简版移除已停用的 aria2、FRP、Lucky、Bandix、Samba、Homebox，以及当前未使用的 USB 存储、蜂窝模块、WireGuard、PPPoE、IPsec、多余主题和诊断性装饰工具。以后需要恢复 USB、4G 或 VPN 支持时，应重新编译对应内核模块，不能直接在线安装。
+
 ## 配置与第三方包
 
 - `config/25.12-256m.config`、`config/256m.config`：对应版本的软件包选择
