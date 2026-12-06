@@ -92,7 +92,7 @@ jobs:
       - name: 🔨 Compile
         run: |
           cd "$SDK_DIR"
-          make package/libs/libpcap/compile V=s -j"$(nproc)"
+          make package/feeds/base/libs/libpcap/compile V=s -j"$(nproc)"
           make package/mentohust/compile V=s -j"$(nproc)"
           make package/luci-app-mentohust/compile V=s -j"$(nproc)"
 
