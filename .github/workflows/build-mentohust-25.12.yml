@@ -1,0 +1,185 @@
+name: Build MentoHUST 25.12.2 APK
+
+permissions:
+  contents: write
+  actions: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_commit:
+        description: 'luci-app-mentohust commit'
+        required: true
+        type: string
+        default: '3409d71e032844d4f28df2097d7ef1baf26bdb1c'
+      release:
+        description: '是否发布到 Release'
+        required: true
+        type: boolean
+        default: true
+
+env:
+  TZ: Asia/Shanghai
+  SDK_VERSION: 25.12.2
+  SDK_FILE: immortalwrt-sdk-25.12.2-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+  SDK_SHA256: 03c688afec12a97ab2d28daa6469a467be18a7d123da6b278002f897de66ef62
+  MENTOHUST_REPO: https://github.com/sbwml/luci-app-mentohust.git
+
+jobs:
+  build:
+    name: 🔨 Build MentoHUST APK
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: 🙌 Checkout
+        uses: actions/checkout@v5
+
+      - name: 🪠 Free Disk Space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: 🛠️ Install Build Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl file git python3 rsync unzip wget xxd zstd
+
+      - name: 📥 Download Official SDK
+        run: |
+          SDK_URL="https://downloads.immortalwrt.org/releases/${SDK_VERSION}/targets/mediatek/filogic/${SDK_FILE}"
+          curl --http1.1 -fL --retry 6 --retry-all-errors \
+            -o "/tmp/${SDK_FILE}" "$SDK_URL"
+          echo "${SDK_SHA256}  /tmp/${SDK_FILE}" | sha256sum -c -
+
+      - name: 📦 Extract SDK
+        run: |
+          mkdir -p /workdir
+          tar --zstd -xf "/tmp/${SDK_FILE}" -C /workdir
+          SDK_DIR=$(find /workdir -maxdepth 1 -type d -name 'immortalwrt-sdk-*' | head -1)
+          [ -n "$SDK_DIR" ] || { echo "::error::SDK directory not found"; exit 1; }
+          echo "SDK_DIR=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "Using SDK: $SDK_DIR"
+
+      - name: 🧬 Install Feeds
+        run: |
+          cd "$SDK_DIR"
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: 🧩 Add MentoHUST Packages
+        run: |
+          git clone "$MENTOHUST_REPO" /tmp/luci-app-mentohust
+          cd /tmp/luci-app-mentohust
+          git checkout "${{ inputs.upstream_commit }}"
+          cp -a mentohust "$SDK_DIR/package/mentohust"
+          cp -a luci-app-mentohust "$SDK_DIR/package/luci-app-mentohust"
+
+      - name: ⚙️ Configure Packages
+        run: |
+          cd "$SDK_DIR"
+          for pkg in \
+            CONFIG_PACKAGE_libpcap=m \
+            CONFIG_PACKAGE_mentohust=m \
+            CONFIG_PACKAGE_luci-app-mentohust=m \
+            CONFIG_PACKAGE_luci-i18n-mentohust-zh-cn=m
+          do
+            sed -i "/^${pkg%%=*}=/d" .config
+            echo "$pkg" >> .config
+          done
+          make defconfig
+          grep -qx 'CONFIG_PACKAGE_mentohust=m' .config
+          grep -qx 'CONFIG_PACKAGE_luci-app-mentohust=m' .config
+          grep -qx 'CONFIG_PACKAGE_luci-i18n-mentohust-zh-cn=m' .config
+
+      - name: 🔨 Compile
+        run: |
+          cd "$SDK_DIR"
+          make package/libs/libpcap/compile V=s -j"$(nproc)"
+          make package/mentohust/compile V=s -j"$(nproc)"
+          make package/luci-app-mentohust/compile V=s -j"$(nproc)"
+
+      - name: 📥 Collect APKs
+        run: |
+          OUT="$GITHUB_WORKSPACE/mentohust-apk"
+          mkdir -p "$OUT"
+          find "$SDK_DIR/bin/packages" -type f \
+            \( -name 'mentohust-*.apk' \
+            -o -name 'luci-app-mentohust-*.apk' \
+            -o -name 'luci-i18n-mentohust-zh-cn-*.apk' \) \
+            -exec cp -f {} "$OUT/" \;
+
+          for pkg in mentohust luci-app-mentohust luci-i18n-mentohust-zh-cn; do
+            compgen -G "$OUT/${pkg}-*.apk" >/dev/null || {
+              echo "::error::Missing APK: $pkg"
+              find "$SDK_DIR/bin/packages" -type f -name '*.apk' -print
+              exit 1
+            }
+          done
+
+          for apk in "$OUT"/*.apk; do
+            MAGIC=$(od -An -N4 -tx1 "$apk" | tr -d ' \n')
+            [ "$MAGIC" = "41444264" ] || {
+              echo "::error::Not an APK v3 package: $apk"
+              exit 1
+            }
+          done
+
+          cat > "$OUT/BUILD-INFO.txt" <<INFO
+          sdk_version=$SDK_VERSION
+          sdk_sha256=$SDK_SHA256
+          target=mediatek/filogic
+          architecture=aarch64_cortex-a53
+          mentohust_repo=$MENTOHUST_REPO
+          mentohust_commit=${{ inputs.upstream_commit }}
+          workflow_commit=${{ github.sha }}
+          build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          INFO
+
+          (cd "$OUT" && sha256sum *.apk BUILD-INFO.txt > SHA256SUMS)
+          ls -lh "$OUT"
+
+      - name: 🪄 Upload Artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: MentoHUST_25.12.2_aarch64_cortex-a53
+          path: ${{ github.workspace }}/mentohust-apk/*
+          if-no-files-found: error
+
+      - name: 📌 Prepare Release
+        id: release
+        if: inputs.release
+        run: |
+          TAG="MentoHUST-25.12.2-$(date +%Y%m%d-%H%M)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          cat > "$GITHUB_WORKSPACE/release.txt" <<EOF
+          ## MentoHUST for ImmortalWrt 25.12.2
+
+          - Target: \`mediatek/filogic\`
+          - Architecture: \`aarch64_cortex-a53\`
+          - SDK: \`${SDK_VERSION}\`
+          - Upstream: \`${MENTOHUST_REPO}\`
+          - Upstream commit: \`${{ inputs.upstream_commit }}\`
+          - Workflow commit: \`${{ github.sha }}\`
+
+          Install:
+
+          \`\`\`sh
+          apk add --allow-untrusted ./*.apk
+          \`\`\`
+          EOF
+
+      - name: 📤 Publish Release
+        if: inputs.release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          body_path: ${{ github.workspace }}/release.txt
+          files: ${{ github.workspace }}/mentohust-apk/*
+

@@ -11,6 +11,7 @@ Actions 中按版本选择工作流：
 | `Build 25.12` | `chasey-dev/immortalwrt-mt798x-rebase@25.12` | `config/25.12-256m.config` |
 | `Build 24.10` | `padavanonly/immortalwrt-mt798x-6.6@openwrt-24.10-6.6` | `config/256m.config` |
 | `Build Auto` | 由 `Update Checker` 定时触发，默认同 25.12 | `config/25.12-256m.config` |
+| `Build MentoHUST 25.12.2 APK` | 官方 ImmortalWrt 25.12.2 SDK + `sbwml/luci-app-mentohust` | 仅软件包 |
 
 进入 `Build 25.12` 或 `Build 24.10` → `Run workflow`，仓库/分支/配置已预填，可按需修改。
 
@@ -75,6 +76,18 @@ apk add --allow-untrusted /tmp/kmods/kmod-*.apk
 - `extras=false` 时跳过以上第三方内容，只编官方 feeds
 
 当前第三方包：aurora 主题、bandix、taskplan、pushbot、mentohust、uugamebooster。
+
+### 单独编译 MentoHUST APK
+
+官方 25.12.2 源没有 MentoHUST。`Build MentoHUST 25.12.2 APK` 工作流使用官方
+`mediatek/filogic` SDK，只生成以下 AArch64 软件包，不编译固件：
+
+- `mentohust`
+- `luci-app-mentohust`
+- `luci-i18n-mentohust-zh-cn`
+
+工作流会校验 SDK SHA-256、APK v3 文件头并生成 `SHA256SUMS`。默认发布到 Release；
+也可以关闭 `release`，只从 Artifacts 下载。
 
 ## 刷写
 
