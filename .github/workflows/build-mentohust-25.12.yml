@@ -34,17 +34,6 @@ jobs:
       - name: 🙌 Checkout
         uses: actions/checkout@v5
 
-      - name: 🪠 Free Disk Space
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: true
-          docker-images: true
-          swap-storage: true
-
       - name: 🛠️ Install Build Tools
         run: |
           sudo apt-get update -qq
@@ -60,9 +49,10 @@ jobs:
 
       - name: 📦 Extract SDK
         run: |
-          mkdir -p /workdir
-          tar --zstd -xf "/tmp/${SDK_FILE}" -C /workdir
-          SDK_DIR=$(find /workdir -maxdepth 1 -type d -name 'immortalwrt-sdk-*' | head -1)
+          SDK_ROOT="$RUNNER_TEMP/openwrt-sdk"
+          mkdir -p "$SDK_ROOT"
+          tar --zstd -xf "/tmp/${SDK_FILE}" -C "$SDK_ROOT"
+          SDK_DIR=$(find "$SDK_ROOT" -maxdepth 1 -type d -name 'immortalwrt-sdk-*' | head -1)
           [ -n "$SDK_DIR" ] || { echo "::error::SDK directory not found"; exit 1; }
           echo "SDK_DIR=$SDK_DIR" >> "$GITHUB_ENV"
           echo "Using SDK: $SDK_DIR"
