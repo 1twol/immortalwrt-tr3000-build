@@ -74,6 +74,7 @@ jobs:
       - name: ⚙️ Configure Packages
         run: |
           cd "$SDK_DIR"
+          touch .config
           for pkg in \
             CONFIG_PACKAGE_libpcap=m \
             CONFIG_PACKAGE_mentohust=m \
