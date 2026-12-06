@@ -60,7 +60,7 @@ jobs:
       - name: 🧬 Install Feeds
         run: |
           cd "$SDK_DIR"
-          ./scripts/feeds update -a
+          ./scripts/feeds update base luci
           ./scripts/feeds install -a
 
       - name: 🧩 Add MentoHUST Packages
@@ -92,7 +92,7 @@ jobs:
       - name: 🔨 Compile
         run: |
           cd "$SDK_DIR"
-          make package/feeds/base/libs/libpcap/compile V=s -j"$(nproc)"
+          make package/feeds/base/libpcap/compile V=s -j"$(nproc)"
           make package/mentohust/compile V=s -j"$(nproc)"
           make package/luci-app-mentohust/compile V=s -j"$(nproc)"
 
